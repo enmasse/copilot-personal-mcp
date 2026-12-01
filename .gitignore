@@ -3,3 +3,4 @@
 .vs/
 client_secret*.json
 dist/
+dist-*/

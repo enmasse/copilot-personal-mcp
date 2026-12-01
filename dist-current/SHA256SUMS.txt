@@ -1,2 +1,0 @@
-6ba9f6bad134d99e8c54fa400f9e913f710b993a0682a2c7b76da0607e151bdd  masse-google-mcp-0.1.0-win-x64.zip
-7bf81bf2fc7ce15e7a8f381fd8a5dc628d04005c63850403251a098429428cdb  masse-microsoft-mcp-0.1.0-win-x64.zip
