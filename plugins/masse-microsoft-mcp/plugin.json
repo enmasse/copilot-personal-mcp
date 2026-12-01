@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "masse-microsoft-mcp",
+  "version": "0.1.0",
+  "description": "Read Outlook, calendars, and Microsoft To Do across multiple explicitly authorized Microsoft accounts.",
+  "author": {
+    "name": "Masse"
+  },
+  "repository": "https://github.com/enmasse/copilot-personal-mcp",
+  "license": "MIT",
+  "keywords": [
+    "microsoft",
+    "outlook",
+    "calendar",
+    "todo",
+    "mcp"
+  ]
+}

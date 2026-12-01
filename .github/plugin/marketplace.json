@@ -1,0 +1,24 @@
+{
+  "name": "masse-personal-productivity",
+  "owner": {
+    "name": "Masse"
+  },
+  "metadata": {
+    "description": "Local, read-only Google and Microsoft productivity MCP plugins.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "masse-google-mcp",
+      "description": "Read Gmail and Google Calendar across explicitly authorized accounts.",
+      "version": "0.1.0",
+      "source": "./plugins/masse-google-mcp"
+    },
+    {
+      "name": "masse-microsoft-mcp",
+      "description": "Read Outlook, calendars, and Microsoft To Do across explicitly authorized accounts.",
+      "version": "0.1.0",
+      "source": "./plugins/masse-microsoft-mcp"
+    }
+  ]
+}

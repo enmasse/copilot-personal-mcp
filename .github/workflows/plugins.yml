@@ -1,0 +1,133 @@
+name: Plugins
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "plugins/**"
+      - "scripts/**"
+      - ".github/plugin/**"
+      - ".github/workflows/plugins.yml"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version
+        required: true
+        default: 0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: pwsh -NoProfile -File scripts/Validate-Plugins.ps1
+      - name: Validate tagged version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: ./scripts/Validate-Plugins.ps1 -ExpectedVersion ('${{ github.ref_name }}').TrimStart('v')
+      - run: dotnet test tests/PersonalMcp.Tests/PersonalMcp.Tests.csproj -c Release --nologo
+
+  package:
+    name: package (${{ matrix.rid }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-latest
+            native: true
+          - rid: win-arm64
+            runner: windows-latest
+            native: false
+          - rid: osx-x64
+            runner: macos-13
+            native: true
+          - rid: osx-arm64
+            runner: macos-14
+            native: false
+          - rid: linux-x64
+            runner: ubuntu-latest
+            native: true
+          - rid: linux-arm64
+            runner: ubuntu-latest
+            native: false
+          - rid: linux-musl-x64
+            runner: ubuntu-latest
+            native: false
+          - rid: linux-musl-arm64
+            runner: ubuntu-latest
+            native: false
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Package RID
+        id: package
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || '0.1.0' }}
+        run: |
+          $version = $env:RELEASE_VERSION.TrimStart('v')
+          ./scripts/Package-Plugins.ps1 -Runtime '${{ matrix.rid }}' -Version $version
+      - name: Smoke native package
+        if: matrix.native
+        shell: pwsh
+        run: |
+          $google = Get-ChildItem 'dist/masse-google-mcp-*.zip' | Select-Object -First 1
+          $microsoft = Get-ChildItem 'dist/masse-microsoft-mcp-*.zip' | Select-Object -First 1
+          $root = Join-Path ([IO.Path]::GetTempPath()) "personal-mcp-smoke-$([Guid]::NewGuid().ToString('N'))"
+          Expand-Archive -LiteralPath $google.FullName -DestinationPath "$root/google"
+          Expand-Archive -LiteralPath $microsoft.FullName -DestinationPath "$root/microsoft"
+          $suffix = if ('${{ matrix.rid }}'.StartsWith('win-')) { '.exe' } else { '' }
+          & "$root/google/bin/PersonalMcp.Google$suffix" version
+          if ($LASTEXITCODE -ne 0) { throw 'Google native smoke failed.' }
+          & "$root/microsoft/bin/PersonalMcp.Microsoft$suffix" version
+          if ($LASTEXITCODE -ne 0) { throw 'Microsoft native smoke failed.' }
+          Remove-Item -LiteralPath $root -Recurse -Force
+      - name: Attest archives
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugins-${{ matrix.rid }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: plugins-*
+          merge-multiple: true
+          path: dist
+      - name: Combine checksums
+        run: cd dist && sha256sum *.zip > SHA256SUMS.txt
+      - name: Publish immutable release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/*.zip dist/SHA256SUMS.txt --verify-tag --generate-notes
