@@ -56,8 +56,7 @@ internal sealed class MicrosoftAuth
             }
 
             string account = await GetIdentityAsync(result.AccessToken, cancellationToken);
-            new SecretStore("microsoft", account).Write(MicrosoftTokenEnvelope.Serialize(clientId, cache));
-            new AccountStore("microsoft").Add(account);
+            await SaveAccountAsync(account, clientId, cache, cancellationToken);
             return account;
         }
         catch (MsalException)
@@ -115,7 +114,7 @@ internal sealed class MicrosoftAuth
     private static async Task<string> GetTokenCoreAsync(string account, CancellationToken cancellationToken)
     {
         SecretStore store = new("microsoft", account);
-        await using FileStream cacheLock = await AcquireAccountLockAsync(account, cancellationToken: cancellationToken);
+        await using ProtectedFileLock cacheLock = await AcquireAccountLockAsync(account, cancellationToken: cancellationToken);
         byte[] initialCache = store.Read()
             ?? throw new InvalidOperationException($"Microsoft account '{account}' is not authorized. Run the auth command.");
         MicrosoftTokenEnvelope envelope = MicrosoftTokenEnvelope.Read(initialCache);
@@ -185,34 +184,31 @@ internal sealed class MicrosoftAuth
         return await acquireInteractive(cancellationToken);
     }
 
-    internal static async Task<FileStream> AcquireAccountLockAsync(
+    internal static async Task<ProtectedFileLock> AcquireAccountLockAsync(
         string account,
         string? rootDirectory = null,
         CancellationToken cancellationToken = default)
     {
         account = AccountIdentity.RequireAccount(account);
-        string root = rootDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!Path.IsPathFullyQualified(root))
-        {
-            throw new InvalidOperationException("The secure token storage directory must be an absolute path.");
-        }
+        string path = SecretStore.LockPath("microsoft", account, rootDirectory);
+        return await ProtectedFileLock.AcquireAsync(path, cancellationToken);
+    }
 
-        string directory = Path.Combine(root, "PersonalMcp", "microsoft");
-        Directory.CreateDirectory(directory);
-        byte[] hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(account));
-        string path = Path.Combine(directory, $"{Convert.ToHexString(hash).ToLowerInvariant()}.lock");
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException exception) when ((exception.HResult & 0xFFFF) is 32 or 33)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
-            }
-        }
+    internal static async Task SaveAccountAsync(
+        string account,
+        string clientId,
+        byte[] cache,
+        CancellationToken cancellationToken,
+        string? rootDirectory = null,
+        IProtectedSecretStore? protectedStore = null)
+    {
+        await using ProtectedFileLock accountLock = await AcquireAccountLockAsync(
+            account,
+            rootDirectory,
+            cancellationToken);
+        new SecretStore("microsoft", account, rootDirectory, protectedStore)
+            .Write(MicrosoftTokenEnvelope.Serialize(clientId, cache));
+        new AccountStore("microsoft", rootDirectory, protectedStore).Add(account);
     }
 
     private static CachedApplication CreateApplication(

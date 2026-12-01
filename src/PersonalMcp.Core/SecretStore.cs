@@ -28,6 +28,11 @@ public sealed class SecretStore
     {
         this.provider = AccountIdentity.RequireProvider(provider);
         AccountIdentity.RequireAccount(account);
+        if (rootDirectory is not null && !Path.IsPathFullyQualified(rootDirectory))
+        {
+            throw new InvalidOperationException("The secure token storage directory must be an absolute path.");
+        }
+
         key = $"{TokenPrefix}{account}";
         this.store = store ?? ProtectedSecretStore.Create(rootDirectory);
     }
@@ -43,6 +48,25 @@ public sealed class SecretStore
 
     public void Delete() =>
         store.Delete(provider, key);
+
+    public static string LockPath(string provider, string account, string? rootDirectory = null)
+    {
+        provider = AccountIdentity.RequireProvider(provider);
+        account = AccountIdentity.RequireAccount(account);
+        string root = rootDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!Path.IsPathFullyQualified(root))
+        {
+            throw new InvalidOperationException("The secure token storage directory must be an absolute path.");
+        }
+
+        byte[] hash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(account));
+        return Path.Combine(
+            root,
+            "PersonalMcp",
+            provider,
+            $"{Convert.ToHexString(hash).ToLowerInvariant()}.lock");
+    }
 }
 
 public sealed class AccountStore
@@ -50,11 +74,19 @@ public sealed class AccountStore
     private const string CatalogKey = "accounts";
     private readonly IProtectedSecretStore store;
     private readonly string provider;
+    private readonly string lockPath;
 
     public AccountStore(string provider, string? rootDirectory = null, IProtectedSecretStore? store = null)
     {
         this.provider = AccountIdentity.RequireProvider(provider);
+        if (rootDirectory is not null && !Path.IsPathFullyQualified(rootDirectory))
+        {
+            throw new InvalidOperationException("The secure token storage directory must be an absolute path.");
+        }
+
+        string root = rootDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         this.store = store ?? ProtectedSecretStore.Create(rootDirectory);
+        lockPath = Path.Combine(root, "PersonalMcp", provider, "accounts.lock");
     }
 
     public IReadOnlyList<string> List()
@@ -76,6 +108,7 @@ public sealed class AccountStore
     public void Add(string account)
     {
         account = AccountIdentity.RequireAccount(account);
+        using ProtectedFileLock catalogLock = ProtectedFileLock.Acquire(lockPath);
         string[] accounts = List().Append(account)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)

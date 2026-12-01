@@ -275,23 +275,63 @@ public sealed class MicrosoftProviderTests
         string directory = Path.Combine(AppContext.BaseDirectory, $"microsoft-lock-{Guid.NewGuid():N}");
         try
         {
-            await using (FileStream held = await MicrosoftAuth.AcquireAccountLockAsync(
+            await using (ProtectedFileLock held = await MicrosoftAuth.AcquireAccountLockAsync(
                 "account@example.com", directory, CancellationToken.None))
             {
                 using var cancellation = new CancellationTokenSource();
-                Task<FileStream> waiting = MicrosoftAuth.AcquireAccountLockAsync(
+                Task<ProtectedFileLock> waiting = MicrosoftAuth.AcquireAccountLockAsync(
                     "account@example.com", directory, cancellation.Token);
                 Assert.IsFalse(waiting.IsCompleted);
                 cancellation.Cancel();
-                await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await waiting);
+                await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiting);
             }
 
-            await using FileStream acquired = await MicrosoftAuth.AcquireAccountLockAsync(
+            await using ProtectedFileLock acquired = await MicrosoftAuth.AcquireAccountLockAsync(
                 "account@example.com", directory, CancellationToken.None);
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task MicrosoftAuthorizationWaitsForAccountTokenLockBeforeSaving()
+    {
+        var backend = new SecretStoreTests.MemoryProtectedStore();
+        string root = Path.Combine(Path.GetTempPath(), $"microsoft-save-{Guid.NewGuid():N}");
+        await using ProtectedFileLock held = await MicrosoftAuth.AcquireAccountLockAsync(
+            "account@example.com", root, CancellationToken.None);
+        try
+        {
+            Task saving = MicrosoftAuth.SaveAccountAsync(
+                "account@example.com",
+                "client-id",
+                [1, 2, 3],
+                CancellationToken.None,
+                root,
+                backend);
+
+            Assert.IsFalse(saving.IsCompleted);
+            held.Dispose();
+            await saving;
+
+            Assert.IsNotNull(new SecretStore(
+                "microsoft",
+                "account@example.com",
+                root,
+                backend).Read());
+            CollectionAssert.AreEqual(
+                new[] { "account@example.com" },
+                new AccountStore("microsoft", root, backend).List().ToArray());
+        }
+        finally
+        {
+            held.Dispose();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
         }
     }
 

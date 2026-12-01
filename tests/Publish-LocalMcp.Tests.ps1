@@ -26,4 +26,13 @@ Describe 'Publish-LocalMcp' {
 
         $threw | Should Be $true
     }
+
+    It 'derives the default install path without LOCALAPPDATA environment assumptions' {
+        $repositoryRoot = Split-Path -Parent $PSScriptRoot
+        $script = Join-Path $repositoryRoot 'scripts\Publish-LocalMcp.ps1'
+        $content = Get-Content -LiteralPath $script -Raw
+
+        $content | Should Match '\[Environment\]::GetFolderPath'
+        $content | Should Not Match '\$env:LOCALAPPDATA'
+    }
 }

@@ -19,7 +19,9 @@ to the current user's LocalApplicationData PersonalMcp\servers directory.
 #>
 [CmdletBinding()]
 param(
-    [string] $OutputRoot = (Join-Path $env:LOCALAPPDATA 'PersonalMcp\servers')
+    [string] $OutputRoot = (Join-Path (
+        [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+    ) 'PersonalMcp\servers')
 )
 
 $ErrorActionPreference = 'Stop'

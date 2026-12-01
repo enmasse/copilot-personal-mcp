@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using PersonalMcp.Core;
 using PersonalMcp.Google;
 
 namespace PersonalMcp.Tests;
@@ -39,11 +40,11 @@ public sealed class GoogleProfileLockTests
             File.WriteAllText(marker, "old");
             child = await StartLockHolderAsync(GoogleProfileLock.PathFor("one@example.com", root), marker, timeout.Token);
 
-            Task<FileStream> waiting = GoogleProfileLock.AcquireAsync("one@example.com", root, timeout.Token);
+            Task<ProtectedFileLock> waiting = GoogleProfileLock.AcquireAsync("one@example.com", root, timeout.Token);
             Assert.IsFalse(waiting.IsCompleted);
 
             await ReleaseAsync(child, timeout.Token);
-            using FileStream acquired = await waiting;
+            using ProtectedFileLock acquired = await waiting;
             Assert.AreEqual("new", File.ReadAllText(marker));
         }
         finally
@@ -70,14 +71,14 @@ public sealed class GoogleProfileLockTests
             Directory.CreateDirectory(directory);
             child = await StartLockHolderAsync(GoogleProfileLock.PathFor("one@example.com", root), null, timeout.Token);
 
-            Task<FileStream> waiting = GoogleProfileLock.AcquireAsync("one@example.com", root, cancellation.Token);
+            Task<ProtectedFileLock> waiting = GoogleProfileLock.AcquireAsync("one@example.com", root, cancellation.Token);
             Assert.IsFalse(waiting.IsCompleted);
-            using FileStream workLock = await GoogleProfileLock.AcquireAsync("two@example.com", root, timeout.Token);
+            using ProtectedFileLock workLock = await GoogleProfileLock.AcquireAsync("two@example.com", root, timeout.Token);
             cancellation.Cancel();
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await waiting);
+            await Assert.ThrowsAsync<OperationCanceledException>(async () => await waiting);
 
             await ReleaseAsync(child, timeout.Token);
-            using FileStream privateLock = await GoogleProfileLock.AcquireAsync("one@example.com", root, timeout.Token);
+            using ProtectedFileLock privateLock = await GoogleProfileLock.AcquireAsync("one@example.com", root, timeout.Token);
         }
         finally
         {

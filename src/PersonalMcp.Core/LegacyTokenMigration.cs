@@ -27,14 +27,18 @@ public static class LegacyTokenMigration
         }
 
         MigratedToken token = await migrate(legacy, cancellationToken);
-        var destination = new SecretStore(provider, token.Account, rootDirectory, protectedStore);
-        if (!destination.Exists)
+        using (ProtectedFileLock accountLock = ProtectedFileLock.Acquire(
+            SecretStore.LockPath(provider, token.Account, rootDirectory)))
         {
-            destination.Write(token.Data);
-        }
+            var destination = new SecretStore(provider, token.Account, rootDirectory, protectedStore);
+            if (!destination.Exists)
+            {
+                destination.Write(token.Data);
+            }
 
-        new AccountStore(provider, rootDirectory, protectedStore).Add(token.Account);
-        marker.Write([1]);
-        return true;
+            new AccountStore(provider, rootDirectory, protectedStore).Add(token.Account);
+            marker.Write([1]);
+            return true;
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System.Text;
+using System.ComponentModel;
 using System.Runtime.Versioning;
 using PersonalMcp.Core;
 
@@ -191,6 +192,89 @@ public sealed class SecretStoreTests
         CollectionAssert.AreEqual(
             new[] { "account@example.com" },
             new AccountStore("google", store: backend).List().ToArray());
+    }
+
+    [TestMethod]
+    public async Task ConcurrentAccountUpdatesDoNotLoseCatalogEntries()
+    {
+        var backend = new MemoryProtectedStore();
+        string root = Path.Combine(Path.GetTempPath(), $"personal-mcp-accounts-{Guid.NewGuid():N}");
+        try
+        {
+            string[] accounts = Enumerable.Range(0, 40)
+                .Select(index => $"account-{index}@example.com")
+                .ToArray();
+            Task[] writes = accounts.Select(account => Task.Run(() =>
+                new AccountStore("google", root, backend).Add(account))).ToArray();
+
+            await Task.WhenAll(writes);
+
+            CollectionAssert.AreEqual(
+                accounts.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+                new AccountStore("google", root, backend).List().ToArray());
+            Assert.IsTrue(File.Exists(
+                Path.Combine(root, "PersonalMcp", "google", "accounts.lock")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void UnixLockContentionIsDistinguishedFromUnrelatedIoFailures()
+    {
+        Assert.IsTrue(ProtectedFileLock.IsContention(new IOException(
+            "temporarily unavailable", new Win32Exception(11))));
+        Assert.IsTrue(ProtectedFileLock.IsContention(new IOException(
+            "busy", new Win32Exception(13))));
+        Assert.IsFalse(ProtectedFileLock.IsContention(new IOException(
+            "unrelated", new Win32Exception(5))));
+    }
+
+    [TestMethod]
+    public async Task LegacyMigrationWaitsForTheAccountTokenLock()
+    {
+        var backend = new MemoryProtectedStore();
+        string root = Path.Combine(Path.GetTempPath(), $"personal-mcp-migration-lock-{Guid.NewGuid():N}");
+        var transformed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ProtectedFileLock held = ProtectedFileLock.Acquire(
+            SecretStore.LockPath("google", "account@example.com", root));
+        try
+        {
+            Task<bool> migration = Task.Run(() => LegacyTokenMigration.MigrateAsync(
+                "google",
+                "private",
+                (_, _) =>
+                {
+                    transformed.SetResult();
+                    return Task.FromResult(new MigratedToken(
+                        "account@example.com",
+                        Encoding.UTF8.GetBytes("migrated-token")));
+                },
+                root,
+                backend,
+                readLegacy: (_, _, _) => Encoding.UTF8.GetBytes("legacy-token")));
+
+            await transformed.Task;
+
+            Assert.IsFalse(migration.IsCompleted);
+            held.Dispose();
+            Assert.IsTrue(await migration);
+            Assert.AreEqual("migrated-token", Encoding.UTF8.GetString(
+                new SecretStore("google", "account@example.com", root, backend).Read()!));
+        }
+        finally
+        {
+            held.Dispose();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
     }
 
     [TestMethod]

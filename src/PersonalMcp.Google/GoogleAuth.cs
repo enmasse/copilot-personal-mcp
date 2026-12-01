@@ -32,7 +32,7 @@ internal sealed class GoogleAuth
             throw new InvalidOperationException($"Google account '{account}' is not authorized. Run the auth command.");
         }
 
-        using FileStream accountLock = await GoogleProfileLock.AcquireAsync(account, null, cancellationToken);
+        using ProtectedFileLock accountLock = await GoogleProfileLock.AcquireAsync(account, null, cancellationToken);
         UserCredential credential = await GetAsync(account, false, cancellationToken);
         using (credential.Flow)
         {
@@ -72,7 +72,7 @@ internal sealed class GoogleAuth
                 string accessToken = credential.Token.AccessToken
                     ?? throw new InvalidOperationException("Google authorization did not return an access token.");
                 string account = await GetIdentityAsync(accessToken, cancellationToken);
-                using FileStream accountLock = await GoogleProfileLock.AcquireAsync(account, null, cancellationToken);
+                using ProtectedFileLock accountLock = await GoogleProfileLock.AcquireAsync(account, null, cancellationToken);
                 var accountStore = new GoogleTokenStore(account, clientFile);
                 await accountStore.StoreAsync(account, credential.Token);
                 new AccountStore("google").Add(account);
