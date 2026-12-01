@@ -55,7 +55,7 @@ internal sealed class MicrosoftAuth
                 throw new InvalidOperationException("Microsoft did not return a cache for the authorized account.");
             }
 
-            string account = await GetIdentityAsync(result.AccessToken, cancellationToken);
+            string account = AccountIdentity.RequireAccount(result.Account.Username);
             await SaveAccountAsync(account, clientId, cache, cancellationToken);
             return account;
         }
@@ -93,7 +93,7 @@ internal sealed class MicrosoftAuth
                 {
                     AuthenticationResult result = await application.Client.AcquireTokenSilent(Scopes, accounts[0])
                         .ExecuteAsync(token);
-                    string account = await GetIdentityAsync(result.AccessToken, token);
+                    string account = AccountIdentity.RequireAccount(accounts[0].Username);
                     return new MigratedToken(
                         account,
                         MicrosoftTokenEnvelope.Serialize(clientId, application.Cache()));
@@ -139,25 +139,6 @@ internal sealed class MicrosoftAuth
         {
             throw new InvalidOperationException("Microsoft authentication failed. Run the auth command.");
         }
-    }
-
-    internal static async Task<string> GetIdentityAsync(string accessToken, CancellationToken cancellationToken)
-    {
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-        {
-            Timeout = TimeSpan.FromSeconds(60),
-        };
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get, "https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName,mail");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        JsonObject identity = JsonNode.Parse(
-            await response.Content.ReadAsStringAsync(cancellationToken))?.AsObject()
-            ?? throw new InvalidDataException("Microsoft Graph returned an invalid account identity.");
-        return AccountIdentity.RequireAccount(
-            (string?)identity["mail"] ?? (string?)identity["userPrincipalName"]
-            ?? throw new InvalidDataException("Microsoft Graph did not return an account identity."));
     }
 
     internal static async Task<T> PreferSilentAsync<T>(
