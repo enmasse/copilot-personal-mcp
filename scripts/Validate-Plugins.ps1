@@ -44,15 +44,14 @@ foreach ($entry in $marketplace.plugins)
     $manifestPath = Join-Path $pluginRoot 'plugin.json'
     $mcpPath = Join-Path $pluginRoot 'mcp.json'
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    $mcp = Get-Content -LiteralPath $mcpPath -Raw | ConvertFrom-Json
     if ($manifest.'$schema' -ne 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
     {
         throw "Invalid plugin schema in $($entry.name)."
     }
 
-    if ($mcp.'$schema' -ne 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json')
+    if (Test-Path -LiteralPath $mcpPath)
     {
-        throw "Invalid MCP schema in $($entry.name)."
+        throw "$($entry.name) source must not activate a packaged binary that is not in the source checkout."
     }
 
     if ($manifest.name -ne $entry.name -or $manifest.version -ne $entry.version)
@@ -65,16 +64,9 @@ foreach ($entry in $marketplace.plugins)
         throw "Expected version $ExpectedVersion but $($entry.name) is $($manifest.version)."
     }
 
-    $servers = @($mcp.mcpServers.PSObject.Properties)
-    if ($servers.Count -ne 1)
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginRoot 'README.md')))
     {
-        throw "$($entry.name) must expose one MCP server."
-    }
-
-    $command = [string]$servers[0].Value.command
-    if (-not $command.StartsWith('${PLUGIN_ROOT}/bin/', [StringComparison]::Ordinal))
-    {
-        throw "$($entry.name) has a non-contained MCP command."
+        throw "$($entry.name) must document release-archive installation."
     }
 }
 

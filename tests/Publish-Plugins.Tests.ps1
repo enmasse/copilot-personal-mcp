@@ -18,7 +18,7 @@ Describe 'Plugin packaging' {
         $archive | Should Not BeNullOrEmpty
         Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extractRoot
         $mcp = Get-Content -LiteralPath (Join-Path $extractRoot 'mcp.json') -Raw | ConvertFrom-Json
-        $mcp.mcpServers.'masse-google'.command | Should Be '${PLUGIN_ROOT}/bin/PersonalMcp.Google.exe'
+        $mcp.mcpServers.'masse-google'.command | Should Be './bin/PersonalMcp.Google.exe'
         (Test-Path -LiteralPath (Join-Path $extractRoot 'bin\PersonalMcp.Google.exe')) | Should Be $true
         (Test-Path -LiteralPath (Join-Path $extractRoot 'plugin.json')) | Should Be $true
         (Get-Content -LiteralPath (Join-Path $outputRoot 'SHA256SUMS.txt') -Raw) |

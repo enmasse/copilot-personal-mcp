@@ -1,6 +1,11 @@
 name: Plugins
 
 on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
   pull_request:
     paths:
       - "src/**"
@@ -8,9 +13,6 @@ on:
       - "scripts/**"
       - ".github/plugin/**"
       - ".github/workflows/plugins.yml"
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       version:

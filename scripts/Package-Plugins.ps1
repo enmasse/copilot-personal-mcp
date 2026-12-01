@@ -181,7 +181,7 @@ foreach ($definition in $definitions)
             mcpServers = @{
                 $definition.ToolPrefix = @{
                     type = 'stdio'
-                    command = "`${PLUGIN_ROOT}/bin/$binaryName"
+                    command = "./bin/$binaryName"
                     cwd = '${PLUGIN_ROOT}'
                 }
             }

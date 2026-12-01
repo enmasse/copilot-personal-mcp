@@ -173,10 +173,13 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The source marketplace is useful for contributors and development clients. Its
-plugin folders intentionally do not contain committed executables. End users
-should install the matching release archive rather than rely on an unbuilt
-source checkout.
+The source marketplace is useful for discovery and contributor documentation.
+Its plugin folders intentionally contain neither committed executables nor an
+active `mcp.json`, because a platform-neutral source manifest cannot safely
+refer to an absent RID binary. The packager writes each archive's exact
+relative command (for example, `./bin/PersonalMcp.Google.exe` on Windows).
+End users should install the matching release archive rather than rely on an
+unbuilt source checkout.
 
 After extracting a provider plugin, authorize it once:
 

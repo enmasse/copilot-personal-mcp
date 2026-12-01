@@ -10,6 +10,9 @@ Do not mix binaries from another RID. Extract the archive and install the
 resulting plugin directory in a Copilot client that supports Agent Plugins.
 The packaged server is self-contained; Node.js, PowerShell, and a system .NET
 runtime are not required.
+The source directory intentionally has no active `mcp.json`, because no
+platform-neutral command can reference a missing RID binary. Packaging writes
+the exact, relative `bin/PersonalMcp.Google[.exe]` command into each archive.
 
 ## Authorize an account
 
